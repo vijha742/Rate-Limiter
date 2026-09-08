@@ -5,11 +5,11 @@ import com.vikas.rate_limiter.algorithm.LeakyBucketRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.RateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.SlidingWindowRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.TokenBucketRateLimitAlgorithm;
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
 import com.vikas.rate_limiter.dto.RateLimitDecision;
 import com.vikas.rate_limiter.dto.RequestConfigDTO;
 import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 import com.vikas.rate_limiter.service.EndpointConfigService;
+import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
 import com.vikas.rate_limiter.utils.RateLimiterProperties;
 
 import lombok.Data;
@@ -26,7 +26,7 @@ import java.util.Map;
 public class RateLimitManager {
 
     private final EndpointConfigService endpointService;
-    private final ConfigurationStoreService configStore;
+    private final MongoConfigurationStoreService configStore;
     private final FixedCounterRateLimitAlgorithm fixedWindowAlgo;
     private final TokenBucketRateLimitAlgorithm tokenBucketAlgo;
     private final SlidingWindowRateLimitAlgorithm slidingWindowAlgo;
@@ -45,9 +45,9 @@ public class RateLimitManager {
         RateLimitDecision decision = new RateLimitDecision();
         // TODO: Replace this with DB method...
         RateLimitAlgorithm algo;
-        // TODO: Add in-memory store for frequently used Configs...
+        // Configs are served from the in-memory cache; null means use the YAML fallback.
         RateLimitConfigEntity config =
-                configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, "free").orElseNull();
+                configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, "free").orElse(null);
         if (config != null) {
             algo = findAlgorithm(config.getAlgorithm());
             Map<String, Integer> parameters = config.getParameters();

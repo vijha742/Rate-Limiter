@@ -17,16 +17,16 @@ rate-limit:
   fallback:
     algorithm: TOKEN_BUCKET
     parameters:
-      capacity: 5000
-      refillRate: 200
+      capacity: 5
+      refillRate: 1
   endpoints:
     - path: /api/test
       user-tiers:
         free:
           algorithm: TOKEN_BUCKET
           parameters:
-            capacity: 5000
-            refillRate: 200
+            capacity: 5
+            refillRate: 0
         premium:
           algorithm: LEAKY_BUCKET
           parameters:
@@ -37,7 +37,7 @@ rate-limit:
         free:
           algorithm: LEAKY_BUCKET
           parameters:
-            capacity: 10
+            capacity: 3
             flowRate: 1
     - path: /api/config
       algorithm: TOKEN_BUCKET

@@ -44,8 +44,8 @@ A simple counter that resets at fixed time intervals.
 **Use Case:** Low traffic APIs where precision isn't critical
 
 **Configuration Parameters:**
-- `Max Requests`: Maximum number of requests allowed in the window
-- `Window Length`: Time window duration in seconds
+- `maxRequests`: Maximum number of requests allowed in the window
+- `windowSize`: Time window duration in seconds
 
 ### 2. Sliding Window Log
 Uses a rolling time window for accurate rate limiting across time boundaries.
@@ -63,8 +63,8 @@ Uses a rolling time window for accurate rate limiting across time boundaries.
 **Use Case:** APIs requiring accurate rate limiting without boundary issues
 
 **Configuration Parameters:**
-- `Max Requests`: Maximum number of requests in the sliding window
-- `Window Length`: Window duration in seconds
+- `maxRequests`: Maximum number of requests in the sliding window
+- `windowTime`: Window duration in milliseconds
 
 ### 3. Leaky Bucket
 Processes requests at a constant rate, queuing excess requests.
@@ -82,8 +82,8 @@ Processes requests at a constant rate, queuing excess requests.
 **Use Case:** Background job processing, message queues
 
 **Configuration Parameters:**
-- `Processing Rate`: Rate at which requests are processed per second
-- `Max Capacity`: Maximum queue size
+- `flowRate`: Rate at which requests are processed per second
+- `capacity`: Maximum queue size
 
 ### 4. Token Bucket
 Allows burst traffic up to a maximum capacity with tokens refilling at a constant rate.
@@ -101,8 +101,8 @@ Allows burst traffic up to a maximum capacity with tokens refilling at a constan
 **Use Case:** APIs with bursty traffic, public APIs, CDNs
 
 **Configuration Parameters:**
-- `Refill Rate`: Number of tokens added per second
-- `Max Capacity`: Maximum bucket capacity
+- `refillRate`: Number of tokens added per second
+- `capacity`: Maximum bucket capacity
 
 ## 🛠 Tech Stack
 
@@ -222,8 +222,8 @@ curl -X POST http://localhost:8080/api/config \
   -d '{
     "algo": "TOKEN_BUCKET",
     "parameters": {
-      "Refill Rate": 5,
-      "Max Capacity": 10
+      "refillRate": 5,
+      "capacity": 10
     }
   }'
 ```
@@ -267,8 +267,8 @@ Configure rate limiting algorithm and parameters for your IP.
 {
   "algo": "TOKEN_BUCKET",
   "parameters": {
-    "Refill Rate": 5,
-    "Max Capacity": 10
+    "refillRate": 5,
+    "capacity": 10
   }
 }
 ```
@@ -278,8 +278,8 @@ Configure rate limiting algorithm and parameters for your IP.
 {
   "algo": "FIXED_WINDOW",
   "parameters": {
-    "Max Requests": 10,
-    "Window Length": 60
+    "maxRequests": 10,
+    "windowSize": 60
   }
 }
 ```
@@ -289,8 +289,8 @@ Configure rate limiting algorithm and parameters for your IP.
 {
   "algo": "LEAKY_BUCKET",
   "parameters": {
-    "Processing Rate": 5,
-    "Max Capacity": 20
+    "flowRate": 5,
+    "capacity": 20
   }
 }
 ```
@@ -300,8 +300,8 @@ Configure rate limiting algorithm and parameters for your IP.
 {
   "algo": "SLIDING_WINDOW",
   "parameters": {
-    "Max Requests": 100,
-    "Window Length": 60
+    "maxRequests": 100,
+    "windowTime": 60000
   }
 }
 ```
@@ -406,42 +406,37 @@ All algorithm implementations use `synchronized` methods to ensure thread-safe o
 
 ## 🚧 Future Scope
 
+### Already Implemented (✅):
+- ✅ Distributed Rate Limiting - Full Redis integration for multi-instance deployments
+- ✅ Rate limit headers (`X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`)
+- ✅ Monitoring & Observability - Prometheus, Micrometer, Grafana dashboards
+- ✅ YAML/Properties file-based configuration
+- ✅ Dynamic algorithm switching
+- ✅ Load testing benchmarks (k6 test suite)
+- ✅ 4 algorithms implemented (Fixed Window, Sliding Window, Token Bucket, Leaky Bucket)
+
 ### Planned Features:
 
-1. **Distributed Rate Limiting**
-   - Full Redis integration for multi-instance deployments
-   - Consistent hashing for scalability
-
-2. **Advanced Features**
+1. **Advanced Features**
    - User/API key-based rate limiting (beyond IP)
    - Hierarchical rate limits (per-user, per-API, global)
-   - Rate limit headers (`X-RateLimit-Remaining`, `X-RateLimit-Reset`)
    - Whitelist/Blacklist support
 
-3. **Monitoring & Observability**
-   - Metrics integration (Prometheus, Micrometer)
-   - Real-time dashboards
-   - Alert on rate limit violations
-   - Request analytics
-
-4. **Configuration Enhancements**
-   - YAML/Properties file-based configuration
+2. **Configuration Enhancements**
    - Admin UI for configuration management
    - A/B testing different algorithms
-   - Dynamic algorithm switching
 
-5. **Additional Algorithms**
+3. **Additional Algorithms**
    - Sliding Window Counter (hybrid approach)
    - Adaptive rate limiting (ML-based)
    - Circuit breaker integration
 
-6. **Performance Optimizations**
+4. **Performance Optimizations**
    - Memory-efficient data structures
    - Async processing for leaky bucket
    - Cache warming strategies
 
-7. **Testing & Documentation**
-   - Load testing benchmarks
+5. **Testing & Documentation**
    - Performance comparison reports
    - API documentation (Swagger/OpenAPI)
    - Integration with Spring Security
@@ -494,10 +489,10 @@ All algorithm implementations use `synchronized` methods to ensure thread-safe o
 ```
 
 **Required parameters by algorithm:**
-- **TOKEN_BUCKET**: `Refill Rate`, `Max Capacity`
-- **LEAKY_BUCKET**: `Processing Rate`, `Max Capacity`
-- **SLIDING_WINDOW**: `Max Requests`, `Window Length`
-- **FIXED_WINDOW**: `Max Requests`, `Window Length`
+- **TOKEN_BUCKET**: `refillRate`, `capacity`
+- **LEAKY_BUCKET**: `flowRate`, `capacity`
+- **SLIDING_WINDOW**: `maxRequests`, `windowTime`
+- **FIXED_WINDOW**: `maxRequests`, `windowSize`
 
 ---
 
