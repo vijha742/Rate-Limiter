@@ -11,6 +11,8 @@ import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 import com.vikas.rate_limiter.service.EndpointConfigService;
 import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
 import com.vikas.rate_limiter.utils.RateLimiterProperties;
+import com.vikas.rate_limiter.utils.RateLimiterProperties.EndpointConfig;
+import com.vikas.rate_limiter.utils.RateLimiterProperties.UserTierConfig;
 
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,9 @@ import java.util.Map;
 @Component
 public class RateLimitManager {
 
+    // TODO (item 30): resolve the tier from the request once there is authentication.
+    private static final String USER_TIER = "free";
+
     private final EndpointConfigService endpointService;
     private final MongoConfigurationStoreService configStore;
     private final FixedCounterRateLimitAlgorithm fixedWindowAlgo;
@@ -33,57 +38,45 @@ public class RateLimitManager {
     private final LeakyBucketRateLimitAlgorithm leakyBucketAlgo;
     private final RateLimiterProperties props;
 
-    // NOTE: Possible only after Java 14 options are ->(single line case) and
-    // yield(multi-line case)
-    // NOTE: It is discouraged to use yield when the case is single line and -> can
-    // be used
-    // WARN: Why is it the variable which even won't be used and created still is
-    // giving
-    // errors, if intialized somewhere else...
-
     public RateLimitDecision evaluateRequest(String ip, String uri) {
         RateLimitDecision decision = new RateLimitDecision();
-        // TODO: Replace this with DB method...
         RateLimitAlgorithm algo;
-        // Configs are served from the in-memory cache; null means use the YAML fallback.
+        Algorithm algorithm;
+        Map<String, Integer> parameters;
+
+        // Configs are served from the in-memory cache; null means use the YAML config.
         RateLimitConfigEntity config =
-                configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, "free").orElse(null);
+                configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, USER_TIER).orElse(null);
         if (config != null) {
-            algo = findAlgorithm(config.getAlgorithm());
-            Map<String, Integer> parameters = config.getParameters();
-            List<Long> info = algo.acceptRequest(buildKey(ip, uri), parameters);
-            if (info.get(0) == 1L) {
-                decision.setAllowed(true);
-            } else {
-                decision.setAllowed(false);
-            }
-            int max = 0;
-            if (config.getAlgorithm() == Algorithm.TOKEN_BUCKET
-                    || config.getAlgorithm() == Algorithm.LEAKY_BUCKET) {
-                max = config.getParameters().get("capacity");
-            } else {
-                max = config.getParameters().get("maxRequests");
-            }
-            decision.setLimit(max);
-            decision.setRemaining(computeRemaining(config.getAlgorithm(), max, info));
-            decision.setResetOn(computeResetOn(config.getAlgorithm(), info));
+            algorithm = config.getAlgorithm();
+            parameters = config.getParameters();
         } else {
-            algo = findAlgorithm(this.props.getFallback().getAlgorithm());
-            List<Long> info =
-                    algo.acceptRequest(buildKey(ip, uri), props.getFallback().getParameters());
-            if (info.get(0) == 1L) {
-                decision.setAllowed(true);
+            // No stored config: the YAML endpoint/tier config is used, the global
+            // fallback is the last step.
+            EndpointConfig endpoint = endpointService.getEndpointConfig(uri);
+            UserTierConfig tier =
+                    endpoint == null || endpoint.getUserTiers() == null
+                            ? null
+                            : endpoint.getUserTiers().get(USER_TIER);
+            if (tier != null) {
+                algorithm = tier.getAlgorithm();
+                parameters = tier.getParameters();
+            } else if (endpoint != null) {
+                algorithm = endpoint.getAlgorithm();
+                parameters = endpoint.getParameters();
             } else {
-                decision.setAllowed(false);
+                algorithm = props.getFallback().getAlgorithm();
+                parameters = props.getFallback().getParameters();
             }
-            int max =
-                    getLimitFromParameters(
-                            props.getFallback().getAlgorithm(),
-                            props.getFallback().getParameters());
-            decision.setLimit(max);
-            decision.setRemaining(computeRemaining(props.getFallback().getAlgorithm(), max, info));
-            decision.setResetOn(computeResetOn(props.getFallback().getAlgorithm(), info));
         }
+
+        algo = findAlgorithm(algorithm);
+        List<Long> info = algo.acceptRequest(buildKey(ip, uri), parameters);
+        decision.setAllowed(info.get(0) == 1L);
+        int max = getLimitFromParameters(algorithm, parameters);
+        decision.setLimit(max);
+        decision.setRemaining(computeRemaining(algorithm, max, info));
+        decision.setResetOn(computeResetOn(algorithm, info));
         return decision;
     }
 

@@ -19,8 +19,11 @@ public class EndpointConfigService {
     }
 
     public EndpointConfig getEndpointConfig(String uri) {
+        if (endpointConfigs == null || uri == null) {
+            return null;
+        }
         for (EndpointConfig config : endpointConfigs) {
-            if (uriMatcher.match(config.getPath(), uri)) {
+            if (config.getPath() != null && uriMatcher.match(config.getPath(), uri)) {
                 return config;
             }
         }
