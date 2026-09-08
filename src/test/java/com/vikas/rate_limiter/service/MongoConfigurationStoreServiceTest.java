@@ -3,7 +3,6 @@ package com.vikas.rate_limiter.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,16 +54,13 @@ class MongoConfigurationStoreServiceTest {
     }
 
     @Test
-    void failedLookupFallsBackAndIsNotRetriedOnEveryRequest() {
-        when(repository.findByIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
-                .thenThrow(new RuntimeException("mongo down"));
-
+    void lookupNeverTouchesMongo() {
         assertThat(service.getUserConfigWithIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
                 .isEmpty();
         assertThat(service.getUserConfigWithIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
                 .isEmpty();
 
-        verify(repository, times(1))
+        verify(repository, never())
                 .findByIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free");
     }
 
@@ -80,6 +76,16 @@ class MongoConfigurationStoreServiceTest {
 
         assertThat(service.getUserConfigWithIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
                 .contains(config);
+    }
+
+    @Test
+    void failedRefreshLeavesTheCacheEmptySoTheYamlFallbackIsUsed() {
+        when(repository.findAll()).thenThrow(new RuntimeException("mongo down"));
+
+        service.refreshCache();
+
+        assertThat(service.getUserConfigWithIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
+                .isEmpty();
     }
 
     private static RateLimitConfigEntity config(

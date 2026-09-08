@@ -11,10 +11,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
 @Service
@@ -23,8 +25,9 @@ public class MongoConfigurationStoreService {
 
     private final RateLimitConfigRepository repository;
 
-    private volatile Map<ConfigKey, Optional<RateLimitConfigEntity>> cache =
-            new ConcurrentHashMap<>();
+    // In-memory copy of every config: the request path never hits Mongo.
+    private final AtomicReference<Map<ConfigKey, RateLimitConfigEntity>> cache =
+            new AtomicReference<>(Collections.emptyMap());
 
     public List<RateLimitConfigEntity> getAllConfigs() {
         return repository.findAll();
@@ -32,48 +35,29 @@ public class MongoConfigurationStoreService {
 
     public RateLimitConfigEntity saveConfig(RateLimitConfigEntity config) {
         RateLimitConfigEntity saved = repository.save(config);
-        cache.put(keyOf(saved), Optional.of(saved));
+        Map<ConfigKey, RateLimitConfigEntity> next = new HashMap<>(cache.get());
+        next.put(keyOf(saved), saved);
+        cache.set(Collections.unmodifiableMap(next));
         return saved;
-    }
-
-    // NOTE: first check
-    // public RateLimitConfigEntity getConfigByInfo() {
-    // }
-
-    public RateLimitConfigEntity getUserConfigWithApiKey(String api) {
-        return repository.findById(api).orElse(null);
     }
 
     public Optional<RateLimitConfigEntity> getUserConfigWithIpAndEndpointAndUserTier(
             String ip, String endpoint, String userTier) {
-        ConfigKey key = new ConfigKey(ip, endpoint, userTier);
-        Optional<RateLimitConfigEntity> cached = cache.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        Optional<RateLimitConfigEntity> loaded;
-        try {
-            loaded = repository.findByIpAndEndpointAndUserTier(ip, endpoint, userTier);
-        } catch (Exception e) {
-            // Keep serving the YAML fallback while Mongo is unavailable; refresh reloads later.
-            log.warn("Config lookup failed for {}, using YAML fallback: {}", key, e.getMessage());
-            loaded = Optional.empty();
-        }
-        cache.put(key, loaded);
-        return loaded;
+        return Optional.ofNullable(cache.get().get(new ConfigKey(ip, endpoint, userTier)));
     }
 
     @EventListener(ApplicationReadyEvent.class)
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
     public void refreshCache() {
         try {
-            Map<ConfigKey, Optional<RateLimitConfigEntity>> refreshed = new ConcurrentHashMap<>();
+            Map<ConfigKey, RateLimitConfigEntity> refreshed = new HashMap<>();
             for (RateLimitConfigEntity config : repository.findAll()) {
-                refreshed.put(keyOf(config), Optional.of(config));
+                refreshed.merge(keyOf(config), config, MongoConfigurationStoreService::newer);
             }
-            cache = refreshed;
+            cache.set(Collections.unmodifiableMap(refreshed));
             log.info("Refreshed rate-limit config cache with {} entries", refreshed.size());
         } catch (Exception e) {
+            // Mongo is down: keep serving the last known configs (and the YAML fallback).
             log.warn(
                     "Could not refresh rate-limit config cache, keeping existing entries: {}",
                     e.getMessage());
@@ -82,6 +66,18 @@ public class MongoConfigurationStoreService {
 
     private static ConfigKey keyOf(RateLimitConfigEntity config) {
         return new ConfigKey(config.getIp(), config.getEndpoint(), config.getUserTier());
+    }
+
+    /** Keeps the most recently created config when the same key exists more than once. */
+    private static RateLimitConfigEntity newer(
+            RateLimitConfigEntity a, RateLimitConfigEntity b) {
+        if (a.getCreatedAt() == null) {
+            return b;
+        }
+        if (b.getCreatedAt() == null) {
+            return a;
+        }
+        return b.getCreatedAt().isAfter(a.getCreatedAt()) ? b : a;
     }
 
     private record ConfigKey(String ip, String endpoint, String userTier) {}

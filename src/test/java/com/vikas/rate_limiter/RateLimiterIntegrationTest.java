@@ -58,15 +58,22 @@ class RateLimiterIntegrationTest {
             .withExposedPorts(6379);
 
     @Container
-    static GenericContainer<?> mongodb = new GenericContainer<>("mongo:6.0")
+    static GenericContainer<?> mongodb = new GenericContainer<>("mongo:9.0")
             .withExposedPorts(27017);
 
     @DynamicPropertySource
     static void setProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.data.redis.host", redis::getHost);
         registry.add("spring.data.redis.port", () -> redis.getMappedPort(6379));
-        registry.add("spring.data.mongodb.host", mongodb::getHost);
-        registry.add("spring.data.mongodb.port", () -> mongodb.getMappedPort(27017));
+        // The app reads spring.mongodb.uri (MongoConfiguration), not spring.data.mongodb.*.
+        registry.add(
+                "spring.mongodb.uri",
+                () ->
+                        "mongodb://"
+                                + mongodb.getHost()
+                                + ":"
+                                + mongodb.getMappedPort(27017)
+                                + "/rate_limiter_db");
     }
 
     // ============================================================================
