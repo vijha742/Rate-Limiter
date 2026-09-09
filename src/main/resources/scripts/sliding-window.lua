@@ -4,6 +4,7 @@
 -- ARGV[2] = max_requests
 -- ARGV[3] = current_time (ms)
 -- ARGV[4] = ttl (ms)
+-- ARGV[5] = unique member id (one per request)
 
 local window = tonumber(ARGV[1])
 local max_requests = tonumber(ARGV[2])
@@ -20,7 +21,7 @@ local allowed = 0
 
 if current < max_requests then
 	allowed = 1
-	redis.call("ZADD", KEYS[1], now, now)
+	redis.call("ZADD", KEYS[1], now, ARGV[5])
 end
 
 redis.call("PEXPIRE", KEYS[1], ttl)

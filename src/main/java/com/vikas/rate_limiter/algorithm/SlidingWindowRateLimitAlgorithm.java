@@ -10,10 +10,15 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Data
 @Component
 public class SlidingWindowRateLimitAlgorithm implements RateLimitAlgorithm {
+
+    // Makes the sorted-set member unique, so two requests in the same millisecond
+    // are two entries and not one (the old key was the timestamp itself).
+    private static final AtomicLong SEQUENCE = new AtomicLong();
 
     private final StringRedisTemplate template;
     private final RedisScript<List> script = getScript();
@@ -26,14 +31,15 @@ public class SlidingWindowRateLimitAlgorithm implements RateLimitAlgorithm {
     public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
         int maxRequests = parameters.get("maxRequests");
         int windowTime = parameters.get("windowTime");
-        List<Long> res = template.execute(
+        long now = System.currentTimeMillis();
+        return template.execute(
                 this.script,
                 List.of(key),
                 Integer.toString(windowTime),
                 Integer.toString(maxRequests),
-                Long.toString(System.currentTimeMillis()),
-                Integer.toString(windowTime * 2));
-        return res;
+                Long.toString(now),
+                Integer.toString(windowTime * 2),
+                now + "-" + SEQUENCE.incrementAndGet());
     }
 
     @Override
