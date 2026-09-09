@@ -34,11 +34,28 @@ public class MongoConfigurationStoreService {
     }
 
     public RateLimitConfigEntity saveConfig(RateLimitConfigEntity config) {
+        if (config.getId() == null) {
+            config.setId(findExistingId(config));
+        }
         RateLimitConfigEntity saved = repository.save(config);
         Map<ConfigKey, RateLimitConfigEntity> next = new HashMap<>(cache.get());
         next.put(keyOf(saved), saved);
         cache.set(Collections.unmodifiableMap(next));
         return saved;
+    }
+
+    /** Reuse the id of an existing config for the same (ip, endpoint, tier) so a save updates it. */
+    private String findExistingId(RateLimitConfigEntity config) {
+        try {
+            return repository
+                    .findByIpAndEndpointAndUserTier(
+                            config.getIp(), config.getEndpoint(), config.getUserTier())
+                    .map(RateLimitConfigEntity::getId)
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("Could not look up the existing config, saving it as a new one: {}", e.getMessage());
+            return null;
+        }
     }
 
     public Optional<RateLimitConfigEntity> getUserConfigWithIpAndEndpointAndUserTier(

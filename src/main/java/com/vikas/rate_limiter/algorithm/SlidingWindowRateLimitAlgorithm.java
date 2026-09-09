@@ -1,8 +1,5 @@
 package com.vikas.rate_limiter.algorithm;
 
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
-import com.vikas.rate_limiter.utils.RateLimiterProperties;
-
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;

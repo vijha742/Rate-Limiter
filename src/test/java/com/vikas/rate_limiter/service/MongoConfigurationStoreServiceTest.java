@@ -3,6 +3,7 @@ package com.vikas.rate_limiter.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 class MongoConfigurationStoreServiceTest {
 
@@ -44,13 +46,29 @@ class MongoConfigurationStoreServiceTest {
     void saveUpdatesCacheWithoutAnotherLookup() {
         RateLimitConfigEntity config = config("1.2.3.4", "/api/test", "free", 10);
         when(repository.save(config)).thenReturn(config);
+        when(repository.findByIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
+                .thenReturn(Optional.empty());
 
         service.saveConfig(config);
 
         assertThat(service.getUserConfigWithIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
                 .contains(config);
-        verify(repository, never())
+        verify(repository, times(1))
                 .findByIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free");
+    }
+
+    @Test
+    void saveReusesTheIdOfAnExistingConfig() {
+        RateLimitConfigEntity existing = config("1.2.3.4", "/api/test", "free", 10);
+        existing.setId("abc");
+        RateLimitConfigEntity updated = config("1.2.3.4", "/api/test", "free", 20);
+        when(repository.findByIpAndEndpointAndUserTier("1.2.3.4", "/api/test", "free"))
+                .thenReturn(Optional.of(existing));
+        when(repository.save(updated)).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.saveConfig(updated);
+
+        assertThat(updated.getId()).isEqualTo("abc");
     }
 
     @Test

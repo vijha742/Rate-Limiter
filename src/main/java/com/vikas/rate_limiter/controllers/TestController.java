@@ -1,9 +1,9 @@
 package com.vikas.rate_limiter.controllers;
 
 import com.vikas.rate_limiter.RateLimitConfigEntity;
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
 import com.vikas.rate_limiter.dto.RequestConfigDTO;
 import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
+import com.vikas.rate_limiter.utils.IpUtil;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -25,9 +25,11 @@ import java.time.LocalDateTime;
 @RequestMapping("/api")
 public class TestController {
 
-    private final ConfigurationStoreService configStore;
+    private static final String USER_TIER = "free";
+
     private final MongoConfigurationStoreService mongoConfigStore;
     private final MeterRegistry registery;
+    private final IpUtil ipUtility;
 
     @GetMapping("/test")
     public String getGreets() {
@@ -42,15 +44,30 @@ public class TestController {
     @PostMapping("/config")
     public boolean createConfig(
             @Valid @RequestBody RequestConfigDTO reqConfig, HttpServletRequest req) {
-        // NOTE: One method in spring MVC allows only one parameter by
-        // @RequestBody..if needed multiple parameters from req
-        // body, create a DTO
-        return configStore.storeConfigWithIP(req, reqConfig);
+        RateLimitConfigEntity config = new RateLimitConfigEntity();
+        config.setIp(reqConfig.getIp() != null ? reqConfig.getIp() : ipUtility.getUserIp(req));
+        config.setEndpoint(
+                reqConfig.getEndpoint() != null ? reqConfig.getEndpoint() : req.getRequestURI());
+        config.setUserTier(USER_TIER);
+        config.setMethod(reqConfig.getMethod() != null ? reqConfig.getMethod().name() : null);
+        config.setAlgorithm(reqConfig.getAlgo());
+        config.setParameters(reqConfig.getParameters());
+        config.setCreatedAt(LocalDateTime.now());
+        config.setLastAccessedAt(LocalDateTime.now());
+        config.setAccessCount(1);
+        mongoConfigStore.saveConfig(config);
+        return true;
     }
 
     @PostMapping("/config/v2")
     public boolean createConfigV2(
             @Valid @RequestBody RateLimitConfigEntity config, HttpServletRequest req) {
+        if (config.getEndpoint() == null) {
+            config.setEndpoint(req.getRequestURI());
+        }
+        if (config.getUserTier() == null) {
+            config.setUserTier(USER_TIER);
+        }
         config.setCreatedAt(LocalDateTime.now());
         config.setLastAccessedAt(LocalDateTime.now());
         config.setAccessCount(1);

@@ -1,7 +1,5 @@
 package com.vikas.rate_limiter.algorithm;
 
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
-
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 

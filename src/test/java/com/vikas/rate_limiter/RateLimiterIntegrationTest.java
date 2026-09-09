@@ -1,6 +1,5 @@
 package com.vikas.rate_limiter;
 
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
 import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
 import lombok.extern.slf4j.Slf4j;
@@ -79,9 +78,6 @@ class RateLimiterIntegrationTest {
     // ============================================================================
     // Fixtures and Utilities
     // ============================================================================
-
-    @Autowired
-    private ConfigurationStoreService configStore;
 
     @Autowired
     private MongoConfigurationStoreService mongoConfigStore;
