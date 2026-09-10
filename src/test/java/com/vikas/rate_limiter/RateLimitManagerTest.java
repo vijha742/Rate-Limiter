@@ -80,6 +80,21 @@ class RateLimitManagerTest {
         assertThat(decision.getLimit()).isEqualTo(5);
     }
 
+    @Test
+    void theRedisKeyContainsTheAlgorithm() {
+        when(configStore.getUserConfigWithIpAndEndpointAndUserTier(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.empty());
+        when(endpointService.getEndpointConfig("/api/test"))
+                .thenReturn(endpointConfig(Algorithm.TOKEN_BUCKET, Map.of("capacity", 1, "refillRate", 0)));
+        when(tokenBucketAlgo.acceptRequest(anyString(), any())).thenReturn(List.of(1L, 0L));
+
+        manager.evaluateRequest("1.2.3.4", "/api/test");
+
+        org.mockito.ArgumentCaptor<String> key = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(tokenBucketAlgo).acceptRequest(key.capture(), any());
+        assertThat(key.getValue()).contains("TOKEN_BUCKET").contains("1.2.3.4").contains("/api/test");
+    }
+
     private static EndpointConfig endpointConfig(
             Algorithm algorithm, Map<String, Integer> parameters) {
         EndpointConfig endpoint = new EndpointConfig();

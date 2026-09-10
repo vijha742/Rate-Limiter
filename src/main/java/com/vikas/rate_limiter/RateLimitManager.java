@@ -71,7 +71,7 @@ public class RateLimitManager {
         }
 
         algo = findAlgorithm(algorithm);
-        List<Long> info = algo.acceptRequest(buildKey(ip, uri), parameters);
+        List<Long> info = algo.acceptRequest(buildKey(ip, uri, algorithm), parameters);
         decision.setAllowed(info.get(0) == 1L);
         int max = getLimitFromParameters(algorithm, parameters);
         decision.setLimit(max);
@@ -80,7 +80,7 @@ public class RateLimitManager {
         return decision;
     }
 
-    private String buildKey(String ip, String uri) {
+    private String buildKey(String ip, String uri, Algorithm algorithm) {
         String prefix = "rate-limit";
         if (props != null
                 && props.getRedis() != null
@@ -88,7 +88,7 @@ public class RateLimitManager {
                 && !props.getRedis().getKeyPrefix().isBlank()) {
             prefix = props.getRedis().getKeyPrefix();
         }
-        return String.format("%s:%s:%s", prefix, ip, uri);
+        return String.format("%s:%s:%s:%s", prefix, algorithm.name(), ip, uri);
     }
 
     private int getLimitFromParameters(Algorithm algorithm, Map<String, Integer> parameters) {
