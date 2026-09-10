@@ -33,6 +33,19 @@ public class GlobalErrorHandler {
                 .body(toJson(response));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ResponseEntity<String> handleIllegalArgumentException(IllegalArgumentException e) {
+        ErrorResponse response = new ErrorResponse();
+        response.setErrorCode(HttpStatus.BAD_REQUEST);
+        response.setErrorType("INVALID_ARGUMENT");
+        response.setTimestamp(LocalDateTime.now().toString());
+        response.setErrorMessage(e.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(toJson(response));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ResponseEntity<String> handleInvalidArgumentsException(

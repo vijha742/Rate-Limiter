@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;
@@ -24,6 +26,7 @@ public class LeakyBucketRateLimitAlgorithm implements RateLimitAlgorithm {
 
     @Override
     public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+        ParameterSpec.require(Algorithm.LEAKY_BUCKET, parameters);
         int capacity = parameters.get("capacity");
         int flowRate = parameters.get("flowRate");
         List<Long> res =

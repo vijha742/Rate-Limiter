@@ -343,7 +343,7 @@ class RateLimiterIntegrationTest {
 
         Map<String, Integer> params = new HashMap<>();
         params.put("maxRequests", 100);
-        params.put("windowSize", 120);
+        params.put("windowTime", 120);
         config.setParameters(params);
 
         // Act
@@ -539,7 +539,7 @@ class RateLimiterIntegrationTest {
     }
 
     private RateLimitConfigEntity createSlidingWindowConfig(
-            String ip, String endpoint, int maxRequests, int windowSize) {
+            String ip, String endpoint, int maxRequests, int windowTime) {
         RateLimitConfigEntity config = new RateLimitConfigEntity();
         config.setIp(ip);
         config.setEndpoint(endpoint);
@@ -550,13 +550,13 @@ class RateLimiterIntegrationTest {
         config.setAccessCount(1);
         Map<String, Integer> params = new HashMap<>();
         params.put("maxRequests", maxRequests);
-        params.put("windowSize", windowSize);
+        params.put("windowTime", windowTime);
         config.setParameters(params);
         return config;
     }
 
     private RateLimitConfigEntity createLeakyBucketConfig(
-            String ip, String endpoint, int capacity, int leakRate) {
+            String ip, String endpoint, int capacity, int flowRate) {
         RateLimitConfigEntity config = new RateLimitConfigEntity();
         config.setIp(ip);
         config.setEndpoint(endpoint);
@@ -567,7 +567,7 @@ class RateLimiterIntegrationTest {
         config.setAccessCount(1);
         Map<String, Integer> params = new HashMap<>();
         params.put("capacity", capacity);
-        params.put("leakRate", leakRate);
+        params.put("flowRate", flowRate);
         config.setParameters(params);
         return config;
     }

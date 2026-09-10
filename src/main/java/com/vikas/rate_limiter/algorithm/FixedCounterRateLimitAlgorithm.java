@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,6 +28,7 @@ public class FixedCounterRateLimitAlgorithm implements RateLimitAlgorithm {
 
     @Override
     public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+        ParameterSpec.require(Algorithm.FIXED_WINDOW, parameters);
         int maxReq = parameters.get("maxRequests");
         int windowSize = parameters.get("windowSize");
         List<Long> res = redisTemplate.execute(

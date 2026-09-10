@@ -81,6 +81,23 @@ class RateLimitManagerTest {
     }
 
     @Test
+    void anInvalidStoredConfigIsIgnoredInsteadOfBreakingEveryRequest() {
+        RateLimitConfigEntity broken = new RateLimitConfigEntity();
+        broken.setAlgorithm(Algorithm.LEAKY_BUCKET);
+        broken.setParameters(Map.of("leakRate", 5));
+        when(configStore.getUserConfigWithIpAndEndpointAndUserTier(anyString(), anyString(), anyString()))
+                .thenReturn(Optional.of(broken));
+        when(endpointService.getEndpointConfig("/api/test"))
+                .thenReturn(endpointConfig(Algorithm.TOKEN_BUCKET, Map.of("capacity", 1, "refillRate", 0)));
+        when(tokenBucketAlgo.acceptRequest(anyString(), any())).thenReturn(List.of(1L, 0L));
+
+        RateLimitDecision decision = manager.evaluateRequest("1.2.3.4", "/api/test");
+
+        assertThat(decision.isAllowed()).isTrue();
+        assertThat(decision.getLimit()).isEqualTo(1);
+    }
+
+    @Test
     void theRedisKeyContainsTheAlgorithm() {
         when(configStore.getUserConfigWithIpAndEndpointAndUserTier(anyString(), anyString(), anyString()))
                 .thenReturn(Optional.empty());

@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;
@@ -29,6 +31,7 @@ public class SlidingWindowRateLimitAlgorithm implements RateLimitAlgorithm {
 
     @Override
     public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+        ParameterSpec.require(Algorithm.SLIDING_WINDOW, parameters);
         int maxRequests = parameters.get("maxRequests");
         int windowTime = parameters.get("windowTime");
         long now = System.currentTimeMillis();

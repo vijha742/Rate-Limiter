@@ -2,6 +2,7 @@ package com.vikas.rate_limiter;
 
 import com.vikas.rate_limiter.algorithm.FixedCounterRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.LeakyBucketRateLimitAlgorithm;
+import com.vikas.rate_limiter.algorithm.ParameterSpec;
 import com.vikas.rate_limiter.algorithm.RateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.SlidingWindowRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.TokenBucketRateLimitAlgorithm;
@@ -47,10 +48,13 @@ public class RateLimitManager {
         // Configs are served from the in-memory cache; null means use the YAML config.
         RateLimitConfigEntity config =
                 configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, USER_TIER).orElse(null);
-        if (config != null) {
+        if (config != null && isUsable(config.getAlgorithm(), config.getParameters())) {
             algorithm = config.getAlgorithm();
             parameters = config.getParameters();
         } else {
+            if (config != null) {
+                log.warn("Ignoring invalid stored config for ip={} uri={}", ip, uri);
+            }
             // No stored config: the YAML endpoint/tier config is used, the global
             // fallback is the last step.
             EndpointConfig endpoint = endpointService.getEndpointConfig(uri);
@@ -70,14 +74,20 @@ public class RateLimitManager {
             }
         }
 
+        ParameterSpec.require(algorithm, parameters);
         algo = findAlgorithm(algorithm);
         List<Long> info = algo.acceptRequest(buildKey(ip, uri, algorithm), parameters);
-        decision.setAllowed(info.get(0) == 1L);
+
+        decision.setAllowed(info != null && !info.isEmpty() && info.get(0) == 1L);
         int max = getLimitFromParameters(algorithm, parameters);
         decision.setLimit(max);
         decision.setRemaining(computeRemaining(algorithm, max, info));
         decision.setResetOn(computeResetOn(algorithm, info));
         return decision;
+    }
+
+    private boolean isUsable(Algorithm algorithm, Map<String, Integer> parameters) {
+        return ParameterSpec.validate(algorithm, parameters).isEmpty();
     }
 
     private String buildKey(String ip, String uri, Algorithm algorithm) {

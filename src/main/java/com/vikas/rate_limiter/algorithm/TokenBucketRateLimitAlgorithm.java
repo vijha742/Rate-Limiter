@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;
@@ -34,21 +36,16 @@ public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
 
     @Override
     public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
-        int capacity, requested = 1;
-        int refillRate;
-        if (parameters != null) {
-            capacity = parameters.get("capacity");
-            refillRate = parameters.get("refillRate");
-        } else {
-            throw new IllegalArgumentException("Parameters cannot be null");
-        }
+        ParameterSpec.require(Algorithm.TOKEN_BUCKET, parameters);
+        int capacity = parameters.get("capacity");
+        int refillRate = parameters.get("refillRate");
         List<Long> res = template.execute(
                 script,
                 List.of(key),
                 Integer.toString(capacity),
                 Integer.toString(refillRate),
                 Long.toString(System.currentTimeMillis()),
-                Integer.toString(requested),
+                "1",
                 "600000");
         return res;
     }
