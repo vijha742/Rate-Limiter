@@ -1,6 +1,7 @@
 package com.vikas.rate_limiter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -110,6 +111,13 @@ class RateLimitManagerTest {
         org.mockito.ArgumentCaptor<String> key = org.mockito.ArgumentCaptor.forClass(String.class);
         org.mockito.Mockito.verify(tokenBucketAlgo).acceptRequest(key.capture(), any());
         assertThat(key.getValue()).contains("TOKEN_BUCKET").contains("1.2.3.4").contains("/api/test");
+    }
+
+    @Test
+    void findAlgorithmRejectsNull() {
+        assertThatThrownBy(() -> manager.findAlgorithm(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("null");
     }
 
     private static EndpointConfig endpointConfig(

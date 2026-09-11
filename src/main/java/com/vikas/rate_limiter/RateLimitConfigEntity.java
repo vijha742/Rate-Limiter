@@ -2,6 +2,8 @@ package com.vikas.rate_limiter;
 
 import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 
+import jakarta.validation.constraints.NotNull;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -34,8 +36,10 @@ public class RateLimitConfigEntity {
 
     private String method; // Store as String for MongoDB
 
+    @NotNull(message = "Algorithm cannot be null")
     private Algorithm algorithm; // Store enum as String
 
+    @NotNull(message = "Parameters cannot be null")
     private Map<String, Integer> parameters;
 
     private LocalDateTime createdAt;

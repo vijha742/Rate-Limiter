@@ -7,7 +7,6 @@ import com.vikas.rate_limiter.algorithm.RateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.SlidingWindowRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.TokenBucketRateLimitAlgorithm;
 import com.vikas.rate_limiter.dto.RateLimitDecision;
-import com.vikas.rate_limiter.dto.RequestConfigDTO;
 import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 import com.vikas.rate_limiter.service.EndpointConfigService;
 import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
@@ -40,12 +39,9 @@ public class RateLimitManager {
     private final RateLimiterProperties props;
 
     public RateLimitDecision evaluateRequest(String ip, String uri) {
-        RateLimitDecision decision = new RateLimitDecision();
-        RateLimitAlgorithm algo;
         Algorithm algorithm;
         Map<String, Integer> parameters;
 
-        // Configs are served from the in-memory cache; null means use the YAML config.
         RateLimitConfigEntity config =
                 configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, USER_TIER).orElse(null);
         if (config != null && isUsable(config.getAlgorithm(), config.getParameters())) {
@@ -55,8 +51,6 @@ public class RateLimitManager {
             if (config != null) {
                 log.warn("Ignoring invalid stored config for ip={} uri={}", ip, uri);
             }
-            // No stored config: the YAML endpoint/tier config is used, the global
-            // fallback is the last step.
             EndpointConfig endpoint = endpointService.getEndpointConfig(uri);
             UserTierConfig tier =
                     endpoint == null || endpoint.getUserTiers() == null
@@ -75,9 +69,10 @@ public class RateLimitManager {
         }
 
         ParameterSpec.require(algorithm, parameters);
-        algo = findAlgorithm(algorithm);
+        RateLimitAlgorithm algo = findAlgorithm(algorithm);
         List<Long> info = algo.acceptRequest(buildKey(ip, uri, algorithm), parameters);
 
+        RateLimitDecision decision = new RateLimitDecision();
         decision.setAllowed(info != null && !info.isEmpty() && info.get(0) == 1L);
         int max = getLimitFromParameters(algorithm, parameters);
         decision.setLimit(max);
@@ -143,15 +138,16 @@ public class RateLimitManager {
         return System.currentTimeMillis();
     }
 
-    public RateLimitAlgorithm findAlgorithm(RequestConfigDTO.Algorithm algorithm) {
-        RateLimitAlgorithm algo =
-                switch (algorithm) {
-                    case Algorithm.TOKEN_BUCKET -> this.tokenBucketAlgo;
-                    case Algorithm.FIXED_WINDOW -> this.fixedWindowAlgo;
-                    case Algorithm.LEAKY_BUCKET -> this.leakyBucketAlgo;
-                    case Algorithm.SLIDING_WINDOW -> this.slidingWindowAlgo;
-                    default -> null;
-                };
-        return algo;
+    public RateLimitAlgorithm findAlgorithm(Algorithm algorithm) {
+        if (algorithm == null) {
+            throw new IllegalArgumentException(
+                    "Algorithm cannot be null. Accepted algorithms: " + List.of(Algorithm.values()));
+        }
+        return switch (algorithm) {
+            case Algorithm.TOKEN_BUCKET -> this.tokenBucketAlgo;
+            case Algorithm.FIXED_WINDOW -> this.fixedWindowAlgo;
+            case Algorithm.LEAKY_BUCKET -> this.leakyBucketAlgo;
+            case Algorithm.SLIDING_WINDOW -> this.slidingWindowAlgo;
+        };
     }
 }
