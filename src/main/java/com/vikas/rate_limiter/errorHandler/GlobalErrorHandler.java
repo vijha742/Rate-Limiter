@@ -63,13 +63,22 @@ public class GlobalErrorHandler {
     @ExceptionHandler
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ResponseEntity<String> handleGenericErrors(Exception e) {
+        // Spring's own exceptions (404, 405, ...) carry the status they want.
+        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
+        if (e instanceof org.springframework.web.ErrorResponse springError) {
+            status = HttpStatus.valueOf(springError.getStatusCode().value());
+        }
         ErrorResponse response = new ErrorResponse();
-        response.setErrorCode(HttpStatus.INTERNAL_SERVER_ERROR);
-        response.setErrorType("INTERNAL_SERVER_ERROR");
+        response.setErrorCode(status);
+        response.setErrorType(status.name());
         response.setTimestamp(LocalDateTime.now().toString());
         response.setErrorMessage(e.getMessage());
-        log.error("Internal Server Error: ", e);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        if (status.is4xxClientError()) {
+            log.warn("Request failed with {}: {}", status, e.getMessage());
+        } else {
+            log.error("Internal Server Error: ", e);
+        }
+        return ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(toJson(response));
     }
