@@ -52,6 +52,8 @@ rate-limit:
     ttl: 600000
   security:
     enabled: true
+    # Shared secret for /api/config/** - override with the RATE_LIMITER_API_KEY env var.
+    api-key: ${RATE_LIMITER_API_KEY:local-dev-api-key}
     trusted-proxies:
       - 127.0.0.1
       - 10.0.0.0/8

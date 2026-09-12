@@ -21,6 +21,7 @@ public class RateLimiterProperties {
         private boolean enabled;
         private List<String> trustedProxies;
         private boolean logSuspicious;
+        private String apiKey;
 
         public boolean isEnabled() {
             return enabled;
@@ -28,6 +29,14 @@ public class RateLimiterProperties {
 
         public void setEnabled(boolean enabled) {
             this.enabled = enabled;
+        }
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
         }
 
         public List<String> getTrustedProxies() {

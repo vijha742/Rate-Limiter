@@ -219,6 +219,7 @@ Configure rate limiting for your IP using the configuration endpoint:
 ```bash
 curl -X POST http://localhost:8080/api/config \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: local-dev-api-key" \
   -d '{
     "algo": "TOKEN_BUCKET",
     "parameters": {
@@ -227,6 +228,10 @@ curl -X POST http://localhost:8080/api/config \
     }
   }'
 ```
+
+The `X-API-Key` header is required (401 without it). The key comes from
+`rate-limit.security.api-key`, which defaults to `local-dev-api-key` and should be
+overridden with the `RATE_LIMITER_API_KEY` environment variable.
 
 ## 📡 API Endpoints
 
@@ -248,7 +253,11 @@ All requests have been exhausted. Try again later!!!
 ### 2. Configure Rate Limit
 **POST** `/api/config`
 
-Configure rate limiting algorithm and parameters for your IP.
+Configure rate limiting algorithm and parameters for your IP. The request needs the
+`X-API-Key` header (see [Runtime Configuration](#runtime-configuration)); without it the
+call is answered with `401`. The configuration is stored in MongoDB and is used by the
+limiter from the next request on. The `ip` in the body is ignored - the limit always
+applies to the caller.
 
 **Request Body:**
 ```json
@@ -476,11 +485,10 @@ All algorithm implementations use `synchronized` methods to ensure thread-safe o
 **A:** Token Bucket and Sliding Window are highly accurate. Fixed Window has boundary issues but is efficient. Leaky Bucket provides constant rate processing.
 
 ### Q: How to setup IP based configuration?
-**A:** You can set up a limiting configuration for any IP by sending a `POST` request to `localhost:8080/api/config` with the following body structure (if the `ip` field is omitted, the configuration applies to the IP associated with the request):
+**A:** You can set up a limiting configuration for your own IP by sending a `POST` request to `localhost:8080/api/config` with the `X-API-Key` header (see [Runtime Configuration](#runtime-configuration)). The configuration always applies to the IP of the caller - an `ip` in the body is ignored:
 
 ```json
 {
-  "ip": "string | null",
   "algo": "TOKEN_BUCKET | FIXED_WINDOW | LEAKY_BUCKET | SLIDING_WINDOW",
   "parameters": {
     "key": "int"
