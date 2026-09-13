@@ -33,7 +33,7 @@ public class IpUtil {
 
         String remoteAddr = req.getRemoteAddr();
         
-        if (!isFromTrustedProxy(req)) {
+        if (!isTrustedProxy(remoteAddr)) {
             if (shouldLogSuspicious()) {
                 logger.warn("Request not from trusted proxy. Using remote address: {}", remoteAddr);
             }
@@ -44,20 +44,33 @@ public class IpUtil {
             String val = req.getHeader(header);
             if (val != null && !val.isEmpty() && !"unknown".equalsIgnoreCase(val)) {
                 String[] ips = val.split(",");
-                String clientIp = ips[0].trim();
+                String leftmost = null;
 
-                if (!isValidIpFormat(clientIp)) {
-                    if (shouldLogSuspicious()) {
-                        logger.warn("Invalid IP format in header {}: {}", header, clientIp);
+                // Walk the list from the right: the first address that is not a trusted
+                // proxy is the one the closest trusted proxy saw. The first entry is the
+                // one the client wrote, so it can never be trusted on its own.
+                for (int i = ips.length - 1; i >= 0; i--) {
+                    String candidate = ips[i].trim();
+
+                    if (!isValidIpFormat(candidate)) {
+                        if (shouldLogSuspicious()) {
+                            logger.warn("Invalid IP format in header {}: {}", header, candidate);
+                        }
+                        continue;
                     }
-                    continue;
+                    leftmost = candidate;
+
+                    if (!isTrustedProxy(candidate)) {
+                        if (isPrivateIp(candidate) && shouldLogSuspicious()) {
+                            logger.warn("Private IP in header {} (possible spoofing): {}", header, candidate);
+                        }
+                        return candidate;
+                    }
                 }
 
-                if (isPrivateIp(clientIp) && shouldLogSuspicious()) {
-                    logger.warn("Private IP in header {} (possible spoofing): {}", header, clientIp);
+                if (leftmost != null) {
+                    return leftmost;
                 }
-
-                return clientIp;
             }
         }
 
@@ -70,12 +83,11 @@ public class IpUtil {
                properties.getSecurity().isEnabled();
     }
 
-    private boolean isFromTrustedProxy(HttpServletRequest req) {
-        if (properties == null || properties.getSecurity() == null) {
+    private boolean isTrustedProxy(String ip) {
+        if (properties == null || properties.getSecurity() == null || ip == null) {
             return false;
         }
 
-        String remoteAddr = req.getRemoteAddr();
         List<String> trustedProxies = properties.getSecurity().getTrustedProxies();
 
         if (trustedProxies == null || trustedProxies.isEmpty()) {
@@ -83,7 +95,7 @@ public class IpUtil {
         }
 
         for (String proxy : trustedProxies) {
-            if (isIpInRange(remoteAddr, proxy)) {
+            if (isIpInRange(ip, proxy)) {
                 return true;
             }
         }
