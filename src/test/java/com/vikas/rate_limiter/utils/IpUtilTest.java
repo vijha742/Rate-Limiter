@@ -28,6 +28,22 @@ class IpUtilTest {
     }
 
     @Test
+    void ipv4MappedIpv6IsInTheSameRangeAsTheIpv4Address() {
+        assertThat(ipUtil.isIpInRange("::ffff:127.0.0.1", "127.0.0.1")).isTrue();
+    }
+
+    @Test
+    void addressesOfDifferentFamiliesAreNeverInTheSameRange() {
+        assertThat(ipUtil.isIpInRange("::1", "127.0.0.1")).isFalse();
+    }
+
+    @Test
+    void cidrRangesAreMatched() {
+        assertThat(ipUtil.isIpInRange("10.1.2.3", "10.0.0.0/8")).isTrue();
+        assertThat(ipUtil.isIpInRange("11.1.2.3", "10.0.0.0/8")).isFalse();
+    }
+
+    @Test
     void theClientCannotSpoofItsIpWithTheFirstForwardedForEntry() {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getRemoteAddr()).thenReturn("127.0.0.1");

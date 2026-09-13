@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Arrays;
 import java.util.List;
 
 @Component
@@ -144,21 +145,26 @@ public class IpUtil {
         }
     }
 
-    private boolean isIpInRange(String ip, String cidr) {
+    boolean isIpInRange(String ip, String cidr) {
         try {
+            byte[] ipBytes = toAddressBytes(ip);
+
             if (!cidr.contains("/")) {
-                return ip.equals(cidr);
+                byte[] cidrBytes = toAddressBytes(cidr);
+                return ipBytes.length == cidrBytes.length && Arrays.equals(ipBytes, cidrBytes);
             }
 
             String[] parts = cidr.split("/");
-            String cidrIp = parts[0];
+            byte[] cidrBytes = toAddressBytes(parts[0]);
             int prefixLength = Integer.parseInt(parts[1]);
 
-            InetAddress ipAddr = InetAddress.getByName(ip);
-            InetAddress cidrAddr = InetAddress.getByName(cidrIp);
-
-            byte[] ipBytes = ipAddr.getAddress();
-            byte[] cidrBytes = cidrAddr.getAddress();
+            // Only compare addresses of the same family.
+            if (ipBytes.length != cidrBytes.length) {
+                return false;
+            }
+            if (prefixLength < 0 || prefixLength > ipBytes.length * 8) {
+                return false;
+            }
 
             int fullBytes = prefixLength / 8;
             int remainingBits = prefixLength % 8;
@@ -169,7 +175,7 @@ public class IpUtil {
                 }
             }
 
-            if (remainingBits > 0 && fullBytes < ipBytes.length) {
+            if (remainingBits > 0) {
                 int mask = 0xFF << (8 - remainingBits);
                 if ((ipBytes[fullBytes] & mask) != (cidrBytes[fullBytes] & mask)) {
                     return false;
@@ -177,9 +183,29 @@ public class IpUtil {
             }
 
             return true;
-        } catch (UnknownHostException e) {
+        } catch (UnknownHostException | NumberFormatException e) {
             return false;
         }
+    }
+
+    /** The raw bytes of the address, with an IPv4-mapped IPv6 address reduced to IPv4. */
+    private static byte[] toAddressBytes(String ip) throws UnknownHostException {
+        byte[] bytes = InetAddress.getByName(ip).getAddress();
+        if (bytes.length == 16 && isIpv4Mapped(bytes)) {
+            byte[] ipv4 = new byte[4];
+            System.arraycopy(bytes, 12, ipv4, 0, 4);
+            return ipv4;
+        }
+        return bytes;
+    }
+
+    private static boolean isIpv4Mapped(byte[] bytes) {
+        for (int i = 0; i < 10; i++) {
+            if (bytes[i] != 0) {
+                return false;
+            }
+        }
+        return (bytes[10] & 0xFF) == 0xFF && (bytes[11] & 0xFF) == 0xFF;
     }
 
     private boolean shouldLogSuspicious() {
