@@ -27,17 +27,13 @@ public class FixedCounterRateLimitAlgorithm implements RateLimitAlgorithm {
     }
 
     @Override
-    public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+    public List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
         ParameterSpec.require(Algorithm.FIXED_WINDOW, parameters);
         int maxReq = parameters.get("maxRequests");
         int windowSize = parameters.get("windowSize");
-        List<Long> res = redisTemplate.execute(
-                this.script,
-                List.of(key),
-                Integer.toString(maxReq),
-                Integer.toString(windowSize));
-        return res;
-    };
+        return redisTemplate.execute(
+                this.script, List.of(key), Integer.toString(maxReq), Integer.toString(windowSize));
+    }
 
     @Override
     public RedisScript<List> getScript() {

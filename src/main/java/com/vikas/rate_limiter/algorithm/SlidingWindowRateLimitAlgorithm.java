@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
+// NOTE: No synchronized: the Lua script is the atomicity guarantee.
 @Data
 @Component
 public class SlidingWindowRateLimitAlgorithm implements RateLimitAlgorithm {
@@ -30,7 +31,7 @@ public class SlidingWindowRateLimitAlgorithm implements RateLimitAlgorithm {
     }
 
     @Override
-    public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+    public List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
         ParameterSpec.require(Algorithm.SLIDING_WINDOW, parameters);
         int maxRequests = parameters.get("maxRequests");
         int windowTime = parameters.get("windowTime");

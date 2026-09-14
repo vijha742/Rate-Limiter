@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 // NOTE: Used @component so that it becomes a Singleton and is initialized at the
 // application
@@ -23,6 +24,7 @@ import java.util.Map;
 // But the question is why it wasn't happening for FixedCoubnter and sliding
 // window algorithm...They
 // were working as usual...
+// NOTE: No synchronized: the Lua script is the atomicity guarantee.
 @Data
 @Component
 public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
@@ -35,11 +37,11 @@ public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
     }
 
     @Override
-    public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+    public List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
         ParameterSpec.require(Algorithm.TOKEN_BUCKET, parameters);
         int capacity = parameters.get("capacity");
         int refillRate = parameters.get("refillRate");
-        List<Long> res = template.execute(
+        return template.execute(
                 script,
                 List.of(key),
                 Integer.toString(capacity),
@@ -47,7 +49,6 @@ public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
                 Long.toString(System.currentTimeMillis()),
                 "1",
                 "600000");
-        return res;
     }
 
     @Override
