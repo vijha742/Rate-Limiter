@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vikas.rate_limiter.RateLimitManager;
 import com.vikas.rate_limiter.dto.RateLimitDecision;
 import com.vikas.rate_limiter.errorHandler.ErrorResponse;
+import com.vikas.rate_limiter.service.EndpointConfigService;
 import com.vikas.rate_limiter.utils.IpUtil;
 
 import io.micrometer.core.instrument.Counter;
@@ -34,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class RateFilter extends OncePerRequestFilter {
         private final RateLimitManager manager;
         private final IpUtil ipUtility;
+        private final EndpointConfigService endpointService;
         private final Counter blockedRequestsCounter;
         private final Counter allowedRequestsCounter;
         private final MeterRegistry registry;
@@ -50,16 +52,26 @@ public class RateFilter extends OncePerRequestFilter {
                                 || path.startsWith("/api/config/v2");
         }
 
-        private void incrementEndpointRequestsCounter(String endpoint, boolean allowed) {
-                Counter counter = endpointCounters.computeIfAbsent(
-                                endpoint,
-                                uri -> Counter.builder("ratelimiter.endpoint.requests.total")
-                                                .description(
-                                                                "Total number of requests received per endpoint")
-                                                .tag("endpoint", uri)
-                                                .tag("allowed", allowed ? "allowed" : "blocked")
-                                                .register(registry));
-                counter.increment();
+        private void incrementEndpointRequestsCounter(String uri, boolean allowed) {
+                String tag = allowed ? "allowed" : "blocked";
+                // The configured endpoint path, so a client cannot create one time
+                // series per requested URL.
+                String endpoint = endpointService.getEndpointPath(uri);
+                if (endpoint == null) {
+                        endpoint = "other";
+                }
+                final String endpointTag = endpoint;
+                endpointCounters
+                                .computeIfAbsent(
+                                                endpointTag + "|" + tag,
+                                                key ->
+                                                                Counter.builder("ratelimiter.endpoint.requests.total")
+                                                                        .description(
+                                                                                "Total number of requests received per endpoint")
+                                                                        .tag("endpoint", endpointTag)
+                                                                        .tag("allowed", tag)
+                                                                        .register(registry))
+                                .increment();
         }
 
         @Override

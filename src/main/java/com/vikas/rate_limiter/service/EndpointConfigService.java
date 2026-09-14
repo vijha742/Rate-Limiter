@@ -29,4 +29,10 @@ public class EndpointConfigService {
         }
         return null;
     }
+
+    /** The configured path pattern for the URI, or null when no endpoint matches. */
+    public String getEndpointPath(String uri) {
+        EndpointConfig config = getEndpointConfig(uri);
+        return config == null ? null : config.getPath();
+    }
 }
