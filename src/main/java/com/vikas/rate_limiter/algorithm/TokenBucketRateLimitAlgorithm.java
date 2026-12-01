@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 // NOTE: Used @component so that it becomes a Singleton and is initialized at the
 // application
@@ -21,6 +24,7 @@ import java.util.Map;
 // But the question is why it wasn't happening for FixedCoubnter and sliding
 // window algorithm...They
 // were working as usual...
+// NOTE: No synchronized: the Lua script is the atomicity guarantee.
 @Data
 @Component
 public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
@@ -33,24 +37,18 @@ public class TokenBucketRateLimitAlgorithm implements RateLimitAlgorithm {
     }
 
     @Override
-    public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
-        int capacity, requested = 1;
-        int refillRate;
-        if (parameters != null) {
-            capacity = parameters.get("capacity");
-            refillRate = parameters.get("refillRate");
-        } else {
-            throw new IllegalArgumentException("Parameters cannot be null");
-        }
-        List<Long> res = template.execute(
+    public List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+        ParameterSpec.require(Algorithm.TOKEN_BUCKET, parameters);
+        int capacity = parameters.get("capacity");
+        int refillRate = parameters.get("refillRate");
+        return template.execute(
                 script,
                 List.of(key),
                 Integer.toString(capacity),
                 Integer.toString(refillRate),
                 Long.toString(System.currentTimeMillis()),
-                Integer.toString(requested),
+                "1",
                 "600000");
-        return res;
     }
 
     @Override

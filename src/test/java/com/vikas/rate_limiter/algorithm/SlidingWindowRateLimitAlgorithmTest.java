@@ -7,6 +7,7 @@ import static org.mockito.Mockito.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -47,6 +48,7 @@ public class SlidingWindowRateLimitAlgorithmTest {
                 anyString(),
                 anyString(),
                 anyString(),
+                anyString(),
                 anyString()))
                 .thenReturn(List.of(1L, 1L));
 
@@ -63,6 +65,7 @@ public class SlidingWindowRateLimitAlgorithmTest {
         when(template.execute(
                 any(RedisScript.class),
                 anyList(),
+                anyString(),
                 anyString(),
                 anyString(),
                 anyString(),
@@ -85,11 +88,37 @@ public class SlidingWindowRateLimitAlgorithmTest {
                 anyString(),
                 anyString(),
                 anyString(),
+                anyString(),
                 anyString()))
                 .thenReturn(List.of(1L, 0L));
 
         List<Long> result = algorithm.acceptRequest(key, params);
 
         assertEquals(1L, result.get(0));
+    }
+
+    @Test
+    void shouldUseAUniqueMemberForEveryRequest() {
+        Map<String, Integer> params = createParams(5, 60);
+
+        ArgumentCaptor<String> member = ArgumentCaptor.forClass(String.class);
+        when(template.execute(
+                any(RedisScript.class),
+                anyList(),
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                member.capture()))
+                .thenReturn(List.of(1L, 1L));
+
+        algorithm.acceptRequest("user:192.168.1.4", params);
+        algorithm.acceptRequest("user:192.168.1.4", params);
+
+        assertNotEquals(
+                member.getAllValues().get(0),
+                member.getAllValues().get(1),
+                "the sorted set member must be unique, otherwise requests in the same "
+                        + "millisecond count as one");
     }
 }

@@ -2,21 +2,21 @@ package com.vikas.rate_limiter;
 
 import com.vikas.rate_limiter.algorithm.FixedCounterRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.LeakyBucketRateLimitAlgorithm;
+import com.vikas.rate_limiter.algorithm.ParameterSpec;
 import com.vikas.rate_limiter.algorithm.RateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.SlidingWindowRateLimitAlgorithm;
 import com.vikas.rate_limiter.algorithm.TokenBucketRateLimitAlgorithm;
-import com.vikas.rate_limiter.config.ConfigurationStoreService;
 import com.vikas.rate_limiter.dto.RateLimitDecision;
-import com.vikas.rate_limiter.dto.RequestConfigDTO;
 import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
 import com.vikas.rate_limiter.service.EndpointConfigService;
 import com.vikas.rate_limiter.service.MongoConfigurationStoreService;
 import com.vikas.rate_limiter.utils.RateLimiterProperties;
+import com.vikas.rate_limiter.utils.RateLimiterProperties.EndpointConfig;
+import com.vikas.rate_limiter.utils.RateLimiterProperties.UserTierConfig;
 
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -27,81 +27,127 @@ import java.util.Map;
 @Component
 public class RateLimitManager {
 
+    // TODO (item 30): resolve the tier from the request once there is authentication.
+    private static final String USER_TIER = "free";
+
     private final EndpointConfigService endpointService;
-    private final ConfigurationStoreService configStore;
-    @Lazy
-    private final MongoConfigurationStoreService dbService;
+    private final MongoConfigurationStoreService configStore;
     private final FixedCounterRateLimitAlgorithm fixedWindowAlgo;
     private final TokenBucketRateLimitAlgorithm tokenBucketAlgo;
     private final SlidingWindowRateLimitAlgorithm slidingWindowAlgo;
     private final LeakyBucketRateLimitAlgorithm leakyBucketAlgo;
     private final RateLimiterProperties props;
 
-    // NOTE: Possible only after Java 14 options are ->(single line case) and
-    // yield(multi-line case)
-    // NOTE: It is discouraged to use yield when the case is single line and -> can
-    // be used
-    // WARN: Why is it the variable which even won't be used and created still is
-    // giving
-    // errors, if intialized somewhere else...
-
     public RateLimitDecision evaluateRequest(String ip, String uri) {
-        RateLimitDecision decision = new RateLimitDecision();
-        // TODO: Replace this with DB method...
-        RateLimitAlgorithm algo;
-        RateLimitConfigEntity config = dbService.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, "free")
-                .orElse(null);
-        if (config != null) {
-            algo = findAlgorithm(config.getAlgorithm());
-            Map<String, Integer> parameters = config.getParameters();
-            List<Long> info = algo.acceptRequest(ip, parameters);
-            if (info.get(0) == 1L) {
-                decision.setAllowed(true);
-            } else {
-                decision.setAllowed(false);
-            }
-            int max = 0;
-            if (config.getAlgorithm() == Algorithm.TOKEN_BUCKET
-                    || config.getAlgorithm() == Algorithm.LEAKY_BUCKET) {
-                max = config.getParameters().get("capacity");
-            } else {
-                max = config.getParameters().get("maxRequests");
-            }
-            decision.setLimit(max);
-            decision.setRemaining(max - info.get(1).intValue());
-            if (config.getAlgorithm() == Algorithm.FIXED_WINDOW) {
-                decision.setResetOn(info.get(2));
+        Algorithm algorithm;
+        Map<String, Integer> parameters;
 
-            } else {
-                decision.setResetOn(System.currentTimeMillis() + 1000);
-            }
+        RateLimitConfigEntity config =
+                configStore.getUserConfigWithIpAndEndpointAndUserTier(ip, uri, USER_TIER).orElse(null);
+        if (config != null && isUsable(config.getAlgorithm(), config.getParameters())) {
+            algorithm = config.getAlgorithm();
+            parameters = config.getParameters();
         } else {
-            algo = findAlgorithm(this.props.getFallback().getAlgorithm());
-            List<Long> info = algo.acceptRequest(ip, props.getFallback().getParameters());
-            if (info.get(0) == 1L) {
-                decision.setAllowed(true);
-            } else {
-                decision.setAllowed(false);
+            if (config != null) {
+                log.warn("Ignoring invalid stored config for ip={} uri={}", ip, uri);
             }
-            int max = (Integer) props.getFallback().getParameters().get("capacity");
-            decision.setLimit(max);
-            decision.setRemaining(max - info.get(1).intValue());
-            // TODO: Find the fix for the reset time for the fallback algorithm, as it is
-            // not being
-            // set properly
-            decision.setResetOn(System.currentTimeMillis() + 1000);
+            EndpointConfig endpoint = endpointService.getEndpointConfig(uri);
+            UserTierConfig tier =
+                    endpoint == null || endpoint.getUserTiers() == null
+                            ? null
+                            : endpoint.getUserTiers().get(USER_TIER);
+            if (tier != null) {
+                algorithm = tier.getAlgorithm();
+                parameters = tier.getParameters();
+            } else if (endpoint != null) {
+                algorithm = endpoint.getAlgorithm();
+                parameters = endpoint.getParameters();
+            } else {
+                algorithm = props.getFallback().getAlgorithm();
+                parameters = props.getFallback().getParameters();
+            }
         }
+
+        ParameterSpec.require(algorithm, parameters);
+        RateLimitAlgorithm algo = findAlgorithm(algorithm);
+        List<Long> info = algo.acceptRequest(buildKey(ip, uri, algorithm), parameters);
+
+        RateLimitDecision decision = new RateLimitDecision();
+        decision.setAllowed(info != null && !info.isEmpty() && info.get(0) == 1L);
+        int max = getLimitFromParameters(algorithm, parameters);
+        decision.setLimit(max);
+        decision.setRemaining(computeRemaining(algorithm, max, info));
+        decision.setResetOn(computeResetOn(algorithm, info));
         return decision;
     }
 
-    public RateLimitAlgorithm findAlgorithm(RequestConfigDTO.Algorithm algorithm) {
-        RateLimitAlgorithm algo = switch (algorithm) {
+    private boolean isUsable(Algorithm algorithm, Map<String, Integer> parameters) {
+        return ParameterSpec.validate(algorithm, parameters).isEmpty();
+    }
+
+    private String buildKey(String ip, String uri, Algorithm algorithm) {
+        String prefix = "rate-limit";
+        if (props != null
+                && props.getRedis() != null
+                && props.getRedis().getKeyPrefix() != null
+                && !props.getRedis().getKeyPrefix().isBlank()) {
+            prefix = props.getRedis().getKeyPrefix();
+        }
+        return String.format("%s:%s:%s:%s", prefix, algorithm.name(), ip, uri);
+    }
+
+    private int getLimitFromParameters(Algorithm algorithm, Map<String, Integer> parameters) {
+        if (parameters == null) {
+            return 0;
+        }
+        if (algorithm == Algorithm.TOKEN_BUCKET || algorithm == Algorithm.LEAKY_BUCKET) {
+            return parameters.getOrDefault("capacity", 0);
+        }
+        return parameters.getOrDefault("maxRequests", 0);
+    }
+
+    private int computeRemaining(Algorithm algorithm, int limit, List<Long> info) {
+        if (info == null || info.size() < 2) {
+            return 0;
+        }
+        long value = info.get(1) == null ? 0L : info.get(1);
+        if (algorithm == Algorithm.FIXED_WINDOW) {
+            return Math.max(0, limit - (int) value);
+        }
+        if (algorithm == Algorithm.SLIDING_WINDOW) {
+            return Math.max(0, limit - (int) value);
+        }
+        return Math.max(0, (int) value);
+    }
+
+    private long computeResetOn(Algorithm algorithm, List<Long> info) {
+        if (algorithm == Algorithm.FIXED_WINDOW && info != null && info.size() >= 3) {
+            long ttlSeconds = info.get(2) == null ? 0L : info.get(2);
+            return System.currentTimeMillis() + (ttlSeconds * 1000);
+        }
+        if (algorithm == Algorithm.SLIDING_WINDOW && info != null && info.size() >= 3) {
+            long windowMs = info.get(2) == null ? 0L : info.get(2);
+            return System.currentTimeMillis() + windowMs;
+        }
+        if ((algorithm == Algorithm.TOKEN_BUCKET || algorithm == Algorithm.LEAKY_BUCKET)
+                && info != null
+                && info.size() >= 3) {
+            long ttlMs = info.get(2) == null ? 0L : info.get(2);
+            return System.currentTimeMillis() + ttlMs;
+        }
+        return System.currentTimeMillis();
+    }
+
+    public RateLimitAlgorithm findAlgorithm(Algorithm algorithm) {
+        if (algorithm == null) {
+            throw new IllegalArgumentException(
+                    "Algorithm cannot be null. Accepted algorithms: " + List.of(Algorithm.values()));
+        }
+        return switch (algorithm) {
             case Algorithm.TOKEN_BUCKET -> this.tokenBucketAlgo;
             case Algorithm.FIXED_WINDOW -> this.fixedWindowAlgo;
             case Algorithm.LEAKY_BUCKET -> this.leakyBucketAlgo;
             case Algorithm.SLIDING_WINDOW -> this.slidingWindowAlgo;
-            default -> null;
         };
-        return algo;
     }
 }

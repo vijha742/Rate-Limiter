@@ -44,7 +44,7 @@ services:
       - rate-limiter-network
 
   mongodb: # Does it need to have specific name like mongo or can it be anything? Why does it need so much config in comparison to redis?
-    image: 'mongo:latest'
+    image: 'mongo:9.0'
     ports:
       - "27017:27017"
     volumes:
@@ -52,9 +52,16 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
       MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_DATABASE: rate_limiter_db
+    command: mongod --auth --bind_ip_all
     restart: unless-stopped
     networks:
       - rate-limiter-network
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test -u admin -p password --authenticationDatabase admin
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 networks:
   rate-limiter-network:

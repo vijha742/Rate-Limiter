@@ -1,5 +1,7 @@
 package com.vikas.rate_limiter.algorithm;
 
+import com.vikas.rate_limiter.dto.RequestConfigDTO.Algorithm;
+
 import lombok.Data;
 
 import org.springframework.core.io.ClassPathResource;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 
+// NOTE: No synchronized: the Lua script is the atomicity guarantee.
 @Data
 @Component
 public class LeakyBucketRateLimitAlgorithm implements RateLimitAlgorithm {
@@ -23,23 +26,22 @@ public class LeakyBucketRateLimitAlgorithm implements RateLimitAlgorithm {
     }
 
     @Override
-    public synchronized List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+    public List<Long> acceptRequest(String key, Map<String, Integer> parameters) {
+        ParameterSpec.require(Algorithm.LEAKY_BUCKET, parameters);
         int capacity = parameters.get("capacity");
         int flowRate = parameters.get("flowRate");
-        List<Long> res =
-                template.execute(
-                        this.script,
-                        List.of(key),
-                        Integer.toString(capacity),
-                        Long.toString(System.currentTimeMillis()),
-                        Integer.toString(flowRate),
-                        "600000");
-        return res;
+        return template.execute(
+                this.script,
+                List.of(key),
+                Integer.toString(capacity),
+                Long.toString(System.currentTimeMillis()),
+                Integer.toString(flowRate),
+                "600000");
     }
 
     @Override
     public RedisScript<List> getScript() {
-        DefaultRedisScript script = new DefaultRedisScript<>();
+        DefaultRedisScript<List> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("scripts/leaky-bucket.lua"));
         script.setResultType(List.class);
         return script;

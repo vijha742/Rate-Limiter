@@ -1,12 +1,15 @@
 spring:
   mongodb:
-    uri: mongodb://admin:password@localhost:27017/rate_limiter_db?authSource=admin
+    uri: mongodb://admin:password@localhost:27017/rate_limiter_db?authSource=admin&retryWrites=true
   application:
     name: rate-limiter
+  redis:
+    host: redis
+    port: 6379
   data:
     redis:
-      host: redis
-      port: 6379
+      # Fail fast when Redis is down instead of hanging the request for a minute.
+      timeout: 2s
   cache:
     type: redis
 
@@ -18,7 +21,7 @@ rate-limit:
   fallback:
     algorithm: TOKEN_BUCKET
     parameters:
-      capacity: 3
+      capacity: 5
       refillRate: 1
   endpoints:
     - path: /api/test
@@ -32,13 +35,13 @@ rate-limit:
           algorithm: LEAKY_BUCKET
           parameters:
             capacity: 5
-            leakRate: 1
+            flowRate: 1
     - path: /api/test/v2
       user-tiers:
         free:
           algorithm: LEAKY_BUCKET
           parameters:
-            capacity: 10
+            capacity: 3
             flowRate: 1
     - path: /api/config
       algorithm: TOKEN_BUCKET
@@ -49,6 +52,8 @@ rate-limit:
     ttl: 600000
   security:
     enabled: true
+    # Shared secret for /api/config/** - override with the RATE_LIMITER_API_KEY env var.
+    api-key: ${RATE_LIMITER_API_KEY:local-dev-api-key}
     trusted-proxies:
       - 127.0.0.1
       - 10.0.0.0/8
@@ -59,14 +64,24 @@ rate-limit:
 # Tell Micrometer to add this name as a tag to every single metric
 management:
   metrics:
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: true
     tags:
       application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
   endpoints:
     web:
       exposure:
-        include: "*"
+        include: health,info,prometheus,metrics
   endpoint:
     health:
-      show-details: always
+      show-details: never
+    prometheus:
+      enabled: true
 
       # ASK: What should be used if req to a particular endpoint is sent, where user doesn't have config for that endpoint. It should be default fallback algorithm or the algorithm for that particular endpoint. This is used to determine the algorithm to use if no specific configuration is found for the endpoint.
